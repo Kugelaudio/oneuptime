@@ -419,3 +419,79 @@ it("continues request pages with a fixed time window and disjoint request IDs", 
     handleRequestTool("search_requests", { ...WINDOW, skip: 1001 }, "key"),
   ).rejects.toThrow("skip");
 });
+
+it("labels a server span's 4xx as success and keeps 5xx and client 4xx as errors", async () => {
+  const probe: JSONObject = span("probe", {
+    kind: "SPAN_KIND_SERVER",
+    statusCode: 1,
+    attributes: {
+      "http.request.method": "GET",
+      "http.response.status_code": "401",
+    },
+  });
+  const unset: JSONObject = span("unset", {
+    kind: "SPAN_KIND_SERVER",
+    statusCode: 0,
+    attributes: {
+      "http.request.method": "GET",
+      "http.response.status_code": "404",
+    },
+  });
+  const crash: JSONObject = span("crash", {
+    kind: "SPAN_KIND_SERVER",
+    statusCode: 0,
+    attributes: {
+      "http.request.method": "GET",
+      "http.response.status_code": "503",
+    },
+  });
+  const marked: JSONObject = span("marked", {
+    kind: "SPAN_KIND_SERVER",
+    statusCode: 2,
+    attributes: {
+      "http.request.method": "GET",
+      "http.response.status_code": "409",
+    },
+  });
+  const upstream: JSONObject = span("upstream", {
+    kind: "SPAN_KIND_CLIENT",
+    statusCode: 0,
+    attributes: {
+      "http.request.method": "GET",
+      "http.response.status_code": "401",
+    },
+  });
+  jest
+    .spyOn(OneUptimeApiService, "makeAuthenticatedApiCall")
+    .mockImplementation(
+      async (
+        request: Parameters<
+          typeof OneUptimeApiService.makeAuthenticatedApiCall
+        >[0],
+      ) => {
+        return request.path.includes("/logs/")
+          ? page([])
+          : page([probe, unset, crash, marked, upstream]);
+      },
+    );
+  const result: Record<string, any> = readResult(
+    await handleRequestTool("get_trace", { ...WINDOW, traceId: TRACE }, "key"),
+  );
+  const outcomes: Record<string, string> = Object.fromEntries(
+    result["spans"].map((row: any): [string, string] => {
+      return [row.spanId, row.outcome];
+    }),
+  );
+  expect(outcomes).toEqual({
+    probe: "success",
+    unset: "success",
+    crash: "error",
+    marked: "error",
+    upstream: "error",
+  });
+  expect(
+    result["failures"].map((row: any): string => {
+      return row.spanId;
+    }),
+  ).toEqual(["crash", "marked", "upstream"]);
+});
