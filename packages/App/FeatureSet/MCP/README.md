@@ -138,7 +138,7 @@ dispatch expose only these nine tools; calling a hidden tool by name is rejected
 
 | Tool | Result |
 |---|---|
-| `search_requests` | Observed HTTP requests and logical WebSocket generations, with organization, endpoint, outcome, duration, model, version and trace identity where recorded |
+| `search_requests` | Observed HTTP requests and logical WebSocket generations, with organization, endpoint, outcome, duration, model, version and trace identity where recorded. A server request that answered 4xx counts as success (the caller erred); only 5xx, span error status or an exception make it an error |
 | `get_trace` | Ordered spans with parents/depth, correlated logs, failures, slow operations and coverage gaps |
 | `investigate_service` | Whole-window server-operation count, error rate and p95, grouped error operations and example traces |
 | `compare_release` | Equal before/after windows around a verified service deployment in one environment and cluster |

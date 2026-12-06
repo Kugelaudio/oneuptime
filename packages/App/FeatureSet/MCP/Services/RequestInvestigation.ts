@@ -68,14 +68,18 @@ function outcome(row: Row): string {
   const http: number = Number(
     attr(row, "http.response.status_code") ?? attr(row, "http.status_code"),
   );
+  // OpenTelemetry HTTP semantics: a server answering 4xx did its job (the caller
+  // erred), so only 5xx fails a server span; a client span fails from 4xx up.
+  const failsFrom: number =
+    scalar(row["kind"]) === "SPAN_KIND_SERVER" ? 500 : 400;
   if (
     scalar(row["statusCode"]) === 2 ||
     scalar(row["hasException"]) === true ||
-    http >= 400
+    http >= failsFrom
   ) {
     return "error";
   }
-  if (scalar(row["statusCode"]) === 1 || (http >= 100 && http < 400)) {
+  if (scalar(row["statusCode"]) === 1 || (http >= 100 && http < failsFrom)) {
     return "success";
   }
   return "unknown";
