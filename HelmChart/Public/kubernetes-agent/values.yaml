@@ -760,6 +760,10 @@ kubeStateMetrics:
   # those objects your cluster has, which is why this is narrow by
   # default rather than KSM's "watch everything".
   #
+  # The bundled KSM's ClusterRole grants list/watch on exactly these
+  # resources, so adding one here is all it takes; a name the chart does
+  # not know fails the render.
+  #
   # Ignored when `mode: external` — there the allowlist alone applies,
   # since you own that KSM's own flags.
   #
