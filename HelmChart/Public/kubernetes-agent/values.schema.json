@@ -579,7 +579,7 @@
         "collectResources": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Which Kubernetes objects the bundled KSM watches (--resources). A hard ceiling on metricsAllowlist: KSM cannot emit a metric for an object it never watched. Ignored when mode is 'external'. Default: [pods, resourcequotas]"
+          "description": "Which Kubernetes objects the bundled KSM watches (--resources). A hard ceiling on metricsAllowlist: KSM cannot emit a metric for an object it never watched. The bundled KSM's ClusterRole grants list/watch on exactly these. Ignored when mode is 'external'. Default: [pods, resourcequotas]"
         },
         "metricsAllowlist": {
           "type": "array",
