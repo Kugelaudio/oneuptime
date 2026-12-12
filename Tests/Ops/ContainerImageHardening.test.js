@@ -1397,6 +1397,18 @@ describe("Nginx", () => {
       );
     });
 
+    test("the image ships no npm, and run.sh starts the sidecar as its start script does", () => {
+      expect(final.instructions).toContain(
+        "RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx",
+      );
+      const runScript = read("packages/Nginx/run.sh").replace(/^\s*#.*$/gm, "");
+      expect(runScript).not.toMatch(/\bnp[mx]\b/);
+      const [, options, command] = readJson(
+        "packages/Nginx/package.json",
+      ).scripts.start.match(/^export (NODE_OPTIONS=".*") && exec (.*)$/);
+      expect(runScript).toContain(`\n${options} ${command} &\n`);
+    });
+
     test("the build context lets the prune script in", () => {
       expect(dockerignored("Scripts/Docker/PruneUnreachablePackages.js")).toBe(
         false,

@@ -132,6 +132,11 @@ RUN node /tmp/PruneUnreachablePackages.js --entry /usr/src/app/Index.ts --packag
 # ---------------------------------------------------------------------------
 FROM base
 
+# Only the build stage runs npm; run.sh starts the sidecar with node. npm's own
+# range (tar ^7.5.22) excludes the fix for CVE-2026-140118 (tar 8.0.0), so npm
+# leaves the image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 COPY ./packages/Nginx/envsubst-on-templates.sh /etc/nginx/envsubst-on-templates.sh
 
 RUN chmod +x /etc/nginx/envsubst-on-templates.sh
