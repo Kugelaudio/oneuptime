@@ -31,8 +31,9 @@ FROM public.ecr.aws/docker/library/node:26-alpine3.24 AS node26
 # The newest stable nginx, with its Alpine release in the tag so it cannot
 # drift away from the node donor above. Both stages after this one start from
 # it, so the sidecar's packages are installed against the same Node.js, musl
-# and libstdc++ that run them.
-FROM nginx:1.30.5-alpine3.24 AS base
+# and libstdc++ that run them. 1.30.7 fixes the HTTP/2 RCE
+# (CVE-2026-123633/123007); 1.30.5 and older are vulnerable.
+FROM nginx:1.30.7-alpine3.24 AS base
 
 
 # Per-build args (GIT_SHA / APP_VERSION / IS_ENTERPRISE_EDITION) are declared at
@@ -63,8 +64,10 @@ LABEL org.opencontainers.image.licenses="Apache-2.0"
 # ~30 libraries nothing here uses (libgd, tiff, libjpeg, libpng, libwebp,
 # fontconfig, the X11 client libraries, libxslt, GeoIP), including tiff's
 # unfixed CVEs. Removing them takes those libraries with them.
+# The openssl floor (CVE-2026-107494, CVE-2026-124709) also stops a cached layer
+# from shipping the older package.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache bash curl openssl nginx-module-njs libstdc++ libatomic \
+    && apk add --no-cache bash curl "openssl>=3.5.10-r0" nginx-module-njs libstdc++ libatomic \
     && apk del --no-cache nginx-module-image-filter nginx-module-xslt nginx-module-geoip
 
 # Install Node 26 + npm from the donor stage above (apk has no Node 26

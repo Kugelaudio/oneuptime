@@ -1,8 +1,9 @@
 {{- if and .Values.kubeStateMetrics.enabled (eq .Values.kubeStateMetrics.mode "bundled") }}
 # Bundled kube-state-metrics. Deployed only when
 # `kubeStateMetrics.enabled` and `kubeStateMetrics.mode == "bundled"`.
-# Constrained to the resources whose metrics our allowlist actually
-# uses (pods, resourcequotas) to keep KSM's own footprint small.
+# Watches only `kubeStateMetrics.collectResources` (default: pods,
+# resourcequotas) to keep KSM's own footprint small; its ClusterRole
+# grants list/watch on exactly those resources and nothing else.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -19,12 +20,47 @@ metadata:
   labels:
     {{- include "kubernetes-agent.labels" . | nindent 4 }}
     component: kube-state-metrics
+{{- /*
+  One rule per API group, built from collectResources so KSM may list
+  and watch exactly what --resources tells it to. A resource missing
+  here would otherwise leave KSM logging "forbidden" and emitting
+  nothing for it, with no other sign. An unknown name fails the render.
+*/}}
+{{- $apiGroups := dict
+    "pods" "" "resourcequotas" "" "nodes" "" "namespaces" ""
+    "persistentvolumeclaims" "" "persistentvolumes" "" "services" ""
+    "endpoints" "" "configmaps" "" "secrets" "" "limitranges" ""
+    "replicationcontrollers" ""
+    "deployments" "apps" "daemonsets" "apps" "statefulsets" "apps"
+    "replicasets" "apps"
+    "jobs" "batch" "cronjobs" "batch"
+    "horizontalpodautoscalers" "autoscaling"
+    "poddisruptionbudgets" "policy"
+    "ingresses" "networking.k8s.io" "ingressclasses" "networking.k8s.io"
+    "networkpolicies" "networking.k8s.io"
+    "storageclasses" "storage.k8s.io" "volumeattachments" "storage.k8s.io"
+    "certificatesigningrequests" "certificates.k8s.io"
+    "leases" "coordination.k8s.io"
+    "endpointslices" "discovery.k8s.io"
+    "mutatingwebhookconfigurations" "admissionregistration.k8s.io"
+    "validatingwebhookconfigurations" "admissionregistration.k8s.io" }}
+{{- $byGroup := dict }}
+{{- range .Values.kubeStateMetrics.collectResources }}
+{{- if not (hasKey $apiGroups .) }}
+{{- fail (printf "kubeStateMetrics.collectResources: %q is not a kube-state-metrics resource this chart can grant (known: %s)" . (keys $apiGroups | sortAlpha | join ", ")) }}
+{{- end }}
+{{- $group := get $apiGroups . }}
+{{- $_ := set $byGroup $group (append (get $byGroup $group | default list) .) }}
+{{- end }}
 rules:
-  - apiGroups: [""]
+{{- range $group := keys $byGroup | sortAlpha }}
+  - apiGroups: [{{ $group | quote }}]
     resources:
-      - pods
-      - resourcequotas
+      {{- range get $byGroup $group }}
+      - {{ . }}
+      {{- end }}
     verbs: ["list", "watch"]
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

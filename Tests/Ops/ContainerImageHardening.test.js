@@ -1191,13 +1191,17 @@ describe("App", () => {
       expect(appPackage.scripts.start).toMatch(
         /exec node --no-node-snapshot --require ts-node\/register Index\.ts$/,
       );
-      // The Helm chart's migrate job runs `npm run migrate` in this image.
+      // The Helm chart's migrate job runs the same script, word for word: the
+      // image ships no npm to run it by name.
       expect(appPackage.scripts.migrate).toMatch(
         /exec node --no-node-snapshot --require ts-node\/register Migrate\.ts$/,
       );
       expect(
         read("HelmChart/Public/oneuptime/templates/migrate-job.yaml"),
-      ).toContain('command: ["npm", "run", "migrate"]');
+      ).toContain(`- ${appPackage.scripts.migrate}\n`);
+      expect(byName("runtime").instructions).toContain(
+        "RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx",
+      );
       expect(appPackage.dependencies["ts-node"]).toBeDefined();
     });
 
