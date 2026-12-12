@@ -305,6 +305,10 @@ RUN mkdir /tmp/npm &&  chmod 2777 /tmp/npm && chown 1000:1000 /tmp/npm && npm co
 # does: this is the npm the images ship (Scripts/Docker/UpdateNpmCli.js).
 COPY ./Scripts/Docker/UpdateNpmCli.js /tmp/UpdateNpmCli.js
 RUN node /tmp/UpdateNpmCli.js && rm /tmp/UpdateNpmCli.js
+# Nothing in the shipped image runs npm: CMD and the Helm migrate job call node.
+# npm's own range (tar ^7.5.22) excludes the fix for CVE-2026-140118 (tar 8.0.0),
+# and `npm pack` breaks on tar 8, so npm leaves the image instead.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 LABEL org.opencontainers.image.title="OneUptime App"
 LABEL org.opencontainers.image.description="OneUptime core application server — dashboard API, workers, and telemetry ingestion."
