@@ -64,8 +64,10 @@ LABEL org.opencontainers.image.licenses="Apache-2.0"
 # ~30 libraries nothing here uses (libgd, tiff, libjpeg, libpng, libwebp,
 # fontconfig, the X11 client libraries, libxslt, GeoIP), including tiff's
 # unfixed CVEs. Removing them takes those libraries with them.
+# The openssl floor (CVE-2026-107494, CVE-2026-124709) also stops a cached layer
+# from shipping the older package.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache bash curl openssl nginx-module-njs libstdc++ libatomic \
+    && apk add --no-cache bash curl "openssl>=3.5.10-r0" nginx-module-njs libstdc++ libatomic \
     && apk del --no-cache nginx-module-image-filter nginx-module-xslt nginx-module-geoip
 
 # Install Node 26 + npm from the donor stage above (apk has no Node 26
