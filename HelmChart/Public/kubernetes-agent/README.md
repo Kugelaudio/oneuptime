@@ -384,8 +384,14 @@ After installing or upgrading, run `kubectl top pod -n oneuptime-kubernetes-agen
 | Key | Description |
 | --- | --- |
 | `oneuptime.url` | URL of your OneUptime instance (e.g. `https://oneuptime.com`). |
-| `oneuptime.apiKey` | Project API key. Create one at **Project Settings → API Keys**. |
+| `oneuptime.apiKey` | Project API key for the generated Secret. Create one at **Project Settings → API Keys**. Leave empty when using `oneuptime.existingSecret`. |
 | `clusterName` | Unique name for this cluster. Stamped as `k8s.cluster.name` on every record. |
+
+### Use an existing API key Secret
+
+Set `oneuptime.existingSecret` to the name of a Secret with an `api-key` entry in the release namespace. The chart points all consumers at that Secret and skips Secret creation.
+
+When switching an existing Argo CD application, first protect the live Secret from pruning and verify that the protection is active. You can apply the annotations to the generated Secret through `oneuptime.secretAnnotations` in a separate sync before setting `oneuptime.existingSecret`.
 
 ### Common
 
