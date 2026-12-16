@@ -26,6 +26,10 @@ oneuptime:
   url: ""
   # Project API key from OneUptime (Settings > API Keys)
   apiKey: ""
+  # Existing Secret in the release namespace containing an api-key key.
+  existingSecret: ""
+  # Annotations for the Secret generated when existingSecret is empty.
+  secretAnnotations: {}
   # Optional: Auto-tag every record this agent emits with project Labels.
   #
   # Each key/value pair becomes a resource attribute of the form

@@ -33,6 +33,15 @@
           "type": "string",
           "description": "Project API key from OneUptime (Settings > API Keys)"
         },
+        "existingSecret": {
+          "type": "string",
+          "description": "Optional name of an existing Secret containing api-key in the release namespace. The chart skips creating its own Secret when this is set."
+        },
+        "secretAnnotations": {
+          "type": "object",
+          "description": "Annotations on the Secret generated when existingSecret is empty.",
+          "additionalProperties": { "type": "string" }
+        },
         "labels": {
           "type": "object",
           "description": "Project Labels auto-attached to every record. Each key/value becomes an `oneuptime.label.<key>=<value>` resource attribute, which the OneUptime ingest pipeline promotes to a project Label.",

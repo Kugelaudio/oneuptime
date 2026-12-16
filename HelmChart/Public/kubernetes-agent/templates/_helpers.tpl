@@ -34,6 +34,13 @@ Create a default fully qualified app name.
 {{- end }}
 
 {{/*
+Resolve the Secret containing the OneUptime API key.
+*/}}
+{{- define "kubernetes-agent.apiKeySecretName" -}}
+{{- default (include "kubernetes-agent.fullname" .) .Values.oneuptime.existingSecret -}}
+{{- end }}
+
+{{/*
 Create chart name and version as used by the chart label.
 */}}
 {{- define "kubernetes-agent.chart" -}}
