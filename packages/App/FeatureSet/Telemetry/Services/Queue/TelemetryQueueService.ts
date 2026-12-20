@@ -293,6 +293,14 @@ export interface TelemetryIngestJobData {
    */
   pinnedServiceName?: string;
   /*
+   * The id (never the token) of the ingestion key that admitted a logs
+   * request. The log writer stamps it on every row as
+   * `oneuptime.ingestion_key.id` after removing any copy the payload
+   * carried, so an alarm can trust which credential wrote a record
+   * (IngestionKeyStamp). Like pinnedServiceName it is not a credential.
+   */
+  ingestionKeyId?: string;
+  /*
    * Set only when the body was counted against an ingestion budget at an
    * estimate - a compressed OTLP/HTTP body, sized from its own header
    * (TelemetryIngestBodySize) - so the worker, once it has inflated the
@@ -700,6 +708,15 @@ export default class TelemetryQueueService {
        */
       if (isOtelType && pinnedServiceName) {
         jobData.pinnedServiceName = pinnedServiceName;
+      }
+
+      /*
+       * Logs only: the one signal whose rows carry the stamp. A producer
+       * without a policy (gRPC, MQTT) leaves it unset and its rows
+       * unstamped, which no stamp-filtered alarm counts.
+       */
+      if (type === TelemetryType.Logs && ingestionKeyPolicy?.ingestionKeyId) {
+        jobData.ingestionKeyId = ingestionKeyPolicy.ingestionKeyId.toString();
       }
 
       const budgetSignal: TelemetryIngestionBudgetSignal | null =

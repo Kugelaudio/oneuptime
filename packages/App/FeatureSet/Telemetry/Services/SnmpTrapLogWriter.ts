@@ -1,3 +1,4 @@
+import { applyIngestionKeyStamp } from "Common/Server/Utils/Telemetry/IngestionKeyStamp";
 import Dictionary from "Common/Types/Dictionary";
 import { JSONObject } from "Common/Types/JSON";
 import LogSeverity from "Common/Types/Log/LogSeverity";
@@ -75,6 +76,8 @@ export default class SnmpTrapLogWriter {
         });
 
         if (row) {
+          // No authenticated key to name: strip any copy the payload carried.
+          applyIngestionKeyStamp(row, null);
           dbLogs.push(row);
         }
       }
@@ -110,6 +113,8 @@ export default class SnmpTrapLogWriter {
       });
 
       if (row) {
+        // No authenticated key to name: strip any copy the payload carried.
+        applyIngestionKeyStamp(row, null);
         await LogService.insertJsonRows([row]);
       }
     } catch (err) {

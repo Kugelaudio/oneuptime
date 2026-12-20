@@ -1,3 +1,4 @@
+import { applyIngestionKeyStamp } from "Common/Server/Utils/Telemetry/IngestionKeyStamp";
 import { TelemetryRequest } from "Common/Server/Middleware/TelemetryIngest";
 import { TelemetryBatch } from "Common/Server/Utils/PatternWorkScope";
 import BadRequestException from "Common/Types/Exception/BadRequestException";
@@ -343,6 +344,8 @@ export default class SyslogIngestService extends OtelIngestBaseService {
             );
           }
 
+          // No authenticated key to name: strip any copy the payload carried.
+          applyIngestionKeyStamp(logRow, null);
           dbLogs.push(logRow);
           processed++;
 

@@ -455,6 +455,64 @@ describe("addTelemetryIngestJob — carrying the pin to the worker", () => {
   });
 });
 
+describe("addTelemetryIngestJob — carrying the authenticated key id to the log writer", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    storeBody.mockResolvedValue("telemetry:body:test-key");
+  });
+
+  test("a logs job carries the id of the key that admitted it, never its token", async () => {
+    const policy: TelemetryIngestionKeyPolicy = policyWithPin(null);
+    const req: TelemetryRequest = {
+      projectId: new ObjectID(PROJECT_ID),
+      productType: ProductType.Logs,
+      ingestionKeyPolicy: policy,
+      headers: { "x-oneuptime-token": "secret-token-value" },
+      body: { resourceLogs: [] },
+    } as unknown as TelemetryRequest;
+
+    await TelemetryQueueService.addTelemetryIngestJob(req, TelemetryType.Logs);
+
+    const jobData: TelemetryIngestJobData = getEnqueuedJobData();
+    expect(jobData.ingestionKeyId).toBe(policy.ingestionKeyId.toString());
+    expect(JSON.stringify(jobData)).not.toContain("secret-token-value");
+  });
+
+  test("other signals and policy-less producers leave the field off the job", async () => {
+    const traces: TelemetryRequest = {
+      projectId: new ObjectID(PROJECT_ID),
+      productType: ProductType.Traces,
+      ingestionKeyPolicy: policyWithPin(null),
+      headers: {},
+      body: { resourceSpans: [] },
+    } as unknown as TelemetryRequest;
+    const grpcLogs: TelemetryRequest = {
+      projectId: new ObjectID(PROJECT_ID),
+      productType: ProductType.Logs,
+      headers: {},
+      body: { resourceLogs: [] },
+    } as unknown as TelemetryRequest;
+
+    await TelemetryQueueService.addTelemetryIngestJob(
+      traces,
+      TelemetryType.Traces,
+    );
+    await TelemetryQueueService.addTelemetryIngestJob(
+      grpcLogs,
+      TelemetryType.Logs,
+    );
+
+    for (const index of [0, 1]) {
+      expect(
+        Object.prototype.hasOwnProperty.call(
+          getEnqueuedJobData(index),
+          "ingestionKeyId",
+        ),
+      ).toBe(false);
+    }
+  });
+});
+
 describe("ProcessTelemetry worker — applying the pin before any ingest service sees the body", () => {
   let decodeSpy: jest.SpyInstance;
   let pinSpy: jest.SpyInstance;
@@ -691,5 +749,47 @@ describe("ProcessTelemetry worker — applying the pin before any ingest service
     expect(serviceNamesIn(ingestedBody, "resourceProfiles")).toEqual([
       PINNED_SERVICE_NAME,
     ]);
+  });
+});
+
+describe("ProcessTelemetry worker — handing the authenticated key id to the log writer", () => {
+  beforeEach(() => {
+    processLogsFromQueue.mockReset();
+    jest
+      .spyOn(OtelPayloadDecoder, "decodeFromQueue")
+      .mockResolvedValue(
+        otlpBody("resourceLogs", PINNED_SERVICE_NAME) as never,
+      );
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test("a logs job's key id reaches OtelLogsIngestService, which stamps it on every row", async () => {
+    const job: { data: JSONObject } = otelJob(
+      TelemetryType.Logs,
+      ProductType.Logs,
+    ) as {
+      data: JSONObject;
+    };
+    job.data["ingestionKeyId"] = "aaaaaaaa-0000-4000-8000-000000000001";
+
+    await capturedHandler!(job);
+
+    expect(processLogsFromQueue).toHaveBeenCalledTimes(1);
+    expect(
+      (processLogsFromQueue.mock.calls[0]![0] as TelemetryRequest)
+        .authenticatedIngestionKeyId,
+    ).toBe("aaaaaaaa-0000-4000-8000-000000000001");
+  });
+
+  test("a logs job without one hands over none, so its rows stay unstamped", async () => {
+    await capturedHandler!(otelJob(TelemetryType.Logs, ProductType.Logs));
+
+    expect(
+      (processLogsFromQueue.mock.calls[0]![0] as TelemetryRequest)
+        .authenticatedIngestionKeyId,
+    ).toBeUndefined();
   });
 });

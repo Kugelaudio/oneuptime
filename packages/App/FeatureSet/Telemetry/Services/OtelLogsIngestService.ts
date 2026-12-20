@@ -1,3 +1,4 @@
+import { applyIngestionKeyStamp } from "Common/Server/Utils/Telemetry/IngestionKeyStamp";
 import { TelemetryRequest } from "Common/Server/Middleware/TelemetryIngest";
 import { TelemetryBatch } from "Common/Server/Utils/PatternWorkScope";
 import { readDeploymentEnvironment } from "Common/Utils/Telemetry/DeploymentEnvironment";
@@ -1421,6 +1422,15 @@ export default class OtelLogsIngestService extends OtelIngestBaseService {
                     }
                   }
 
+                  /*
+                   * Last, after scrub rules and pipelines: the row names the
+                   * key that authenticated it and no copy the payload sent.
+                   */
+                  applyIngestionKeyStamp(
+                    logRow,
+                    (req as TelemetryRequest).authenticatedIngestionKeyId ??
+                      null,
+                  );
                   dbLogs.push(logRow);
                   totalLogsProcessed++;
 
