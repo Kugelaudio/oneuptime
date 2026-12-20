@@ -1,3 +1,4 @@
+import { applyIngestionKeyStamp } from "Common/Server/Utils/Telemetry/IngestionKeyStamp";
 import LogPipelineService, { LoadedPipeline } from "./LogPipelineService";
 import PatternWorkScope from "Common/Server/Utils/PatternWorkScope";
 import { PatternWorkAllowance } from "Common/Utils/LinearRegExp/PatternWork";
@@ -261,6 +262,8 @@ export default class ProbeSyslogIngestService {
             });
 
           if (row) {
+            // No authenticated key to name: strip any copy the payload carried.
+            applyIngestionKeyStamp(row, null);
             dbLogs.push(row);
             result.keptUnmatched++;
           } else {
@@ -302,6 +305,8 @@ export default class ProbeSyslogIngestService {
             });
 
           if (row) {
+            // No authenticated key to name: strip any copy the payload carried.
+            applyIngestionKeyStamp(row, null);
             dbLogs.push(row);
           } else {
             result.droppedByFilter++;

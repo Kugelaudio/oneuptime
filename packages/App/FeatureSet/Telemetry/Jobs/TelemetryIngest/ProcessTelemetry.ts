@@ -421,6 +421,7 @@ if (DisableQueueWorkers) {
                 projectId: new ObjectID(jobData.projectId!.toString()),
                 body,
                 headers: jobData.requestHeaders!,
+                authenticatedIngestionKeyId: jobData.ingestionKeyId,
               } as TelemetryRequest;
 
               await OtelLogsIngestService.processLogsFromQueue(mockRequest);

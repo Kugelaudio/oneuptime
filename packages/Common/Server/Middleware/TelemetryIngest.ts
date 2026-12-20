@@ -67,6 +67,13 @@ export interface TelemetryRequest extends ExpressRequest {
   ingestionKeyPolicy: TelemetryIngestionKeyPolicy;
 
   /*
+   * The id of the ingestion key that authenticated a queued logs job, set by
+   * the worker from TelemetryIngestJobData.ingestionKeyId. The log writer
+   * stamps it on every row (IngestionKeyStamp); absent everywhere else.
+   */
+  authenticatedIngestionKeyId?: string;
+
+  /*
    * The identity already used to authorize a public ingestion key. Session
    * replay's application-level allowlist must consume this exact value rather
    * than re-reading Origin and disagreeing with the outer guard. For native
