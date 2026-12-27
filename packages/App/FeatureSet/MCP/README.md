@@ -142,7 +142,7 @@ dispatch expose only these nine tools; calling a hidden tool by name is rejected
 | `get_trace` | Ordered spans with parents/depth, correlated logs, failures, slow operations and coverage gaps |
 | `investigate_service` | Whole-window server-operation count, error rate and p95, grouped error operations and example traces |
 | `compare_release` | Equal before/after windows around a verified service deployment in one environment and cluster |
-| `search_logs` | Compact rows filtered by workload, text, severity and time, with continuation arguments |
+| `search_logs` | Compact rows filtered by workload, text, severity and time, with continuation arguments. A `text` search reads a long window newest first, a day at a time; the window is read completely from `searchedSince` on, and `next` continues, also from an empty page |
 | `query_metrics` | A named metric aggregated into time buckets, optionally grouped by up to three attribute keys |
 | `oneuptime_whoami` | The OneUptime project identified by the calling API key |
 | `oneuptime_help` | Tools and examples for the selected profile |

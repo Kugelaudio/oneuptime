@@ -38,6 +38,24 @@ const AGGREGATIONS: string[] = [
   "P99",
 ];
 
+/*
+ * A body substring has no usable index, so a rare text reads every row of the
+ * window. Text searches therefore read one slice at a time, newest first, each
+ * within its own API request timeout. No slice starts after the budget, which
+ * keeps the answer near the 60 seconds many MCP clients wait.
+ */
+const TEXT_SEARCH_SLICE_MS: number = 24 * 60 * 60 * 1000;
+const TEXT_SEARCH_BUDGET_MS: number = 30 * 1000;
+const REQUEST_TIMED_OUT: RegExp = /timeout of \d+ms exceeded|timed out/i;
+
+interface LogPage {
+  rows: Row[];
+  /** Where the next page starts; null once the window is read to its start. */
+  next: { until: string; skip: number } | null;
+  /** The part of the window from here on was read completely. */
+  searchedSince: string;
+}
+
 function required(args: Args, key: string): string {
   const value: unknown = args[key];
   if (typeof value !== "string" || !value.trim()) {
@@ -320,6 +338,106 @@ export async function queryMetrics(args: Args, credential: McpCredentialInput): 
   };
 }
 
+async function readLogs(
+  credential: McpCredentialInput,
+  query: Row,
+  window: TimeWindow,
+  page: { limit: number; skip: number; sliceMs: number },
+): Promise<LogPage> {
+  const started: number = Date.now();
+  const since: number = Date.parse(window.since);
+  const rows: Row[] = [];
+  const seen: Set<unknown> = new Set<unknown>();
+  let until: number = Date.parse(window.until);
+  let skip: number = page.skip;
+  for (;;) {
+    const from: number = Math.max(since, until - page.sliceMs);
+    const slice: TimeWindow = {
+      since: new Date(from).toISOString(),
+      until: new Date(until).toISOString(),
+    };
+    let result: Awaited<ReturnType<typeof readTelemetry>>;
+    try {
+      result = await readTelemetry(
+        credential,
+        "logs",
+        {
+          ...query,
+          time: {
+            _type: "InBetween",
+            startValue: slice.since,
+            endValue: slice.until,
+          },
+        },
+        [
+          "_id",
+          "time",
+          "body",
+          "severityText",
+          "traceId",
+          "spanId",
+          "attributes",
+        ],
+        { maxRows: page.limit - rows.length, skip, sort: { time: "DESC" } },
+      );
+    } catch (error) {
+      if (!(error instanceof Error) || !REQUEST_TIMED_OUT.test(error.message)) {
+        throw error;
+      }
+      if (slice.until === window.until) {
+        throw new Error(
+          `The log search from ${slice.since} to ${slice.until} timed out. Use a shorter window, or add a service, cluster or severity.`,
+        );
+      }
+      return {
+        rows,
+        next: { until: slice.until, skip },
+        searchedSince: slice.until,
+      };
+    }
+    for (const row of result.rows) {
+      // Both ends of a slice are inclusive: a row on the edge comes twice.
+      const id: unknown = scalar(row["_id"]);
+      if (id === undefined || !seen.has(id)) {
+        seen.add(id);
+        rows.push(row);
+      }
+    }
+    if (result.truncated) {
+      return {
+        rows,
+        next: { until: slice.until, skip: skip + result.rows.length },
+        searchedSince: slice.until,
+      };
+    }
+    if (from <= since) {
+      return { rows, next: null, searchedSince: window.since };
+    }
+    /*
+     * An offset past the end of a slice does not say how many rows the slice
+     * had, so read the rest of the window with the caller's own offset.
+     */
+    if (skip > 0 && !result.rows.length) {
+      return readLogs(credential, query, window, {
+        ...page,
+        sliceMs: Number.POSITIVE_INFINITY,
+      });
+    }
+    until = from;
+    skip = 0;
+    if (
+      rows.length >= page.limit ||
+      Date.now() - started >= TEXT_SEARCH_BUDGET_MS
+    ) {
+      return {
+        rows,
+        next: { until: slice.since, skip: 0 },
+        searchedSince: slice.since,
+      };
+    }
+  }
+}
+
 export async function searchLogs(args: Args, credential: McpCredentialInput): Promise<Row> {
   const window: TimeWindow = parseTimeWindow(args);
   const query: Row = scopedQuery(args, window, "time");
@@ -352,27 +470,24 @@ export async function searchLogs(args: Args, credential: McpCredentialInput): Pr
   if (!Number.isInteger(skip) || skip < 0 || skip > 100000) {
     throw new Error("skip must be an integer from 0 to 100000.");
   }
-  const result: Awaited<ReturnType<typeof readTelemetry>> = await readTelemetry(
-    credential,
-    "logs",
-    query,
-    ["_id", "time", "body", "severityText", "traceId", "spanId", "attributes"],
-    { maxRows: limit, skip, sort: { time: "DESC" } },
-  );
+  const result: LogPage = await readLogs(credential, query, window, {
+    limit,
+    skip,
+    sliceMs:
+      args["text"] === undefined
+        ? Number.POSITIVE_INFINITY
+        : TEXT_SEARCH_SLICE_MS,
+  });
   return {
     success: true,
     operation: "search_logs",
     scope: { ...args, ...window },
-    truncated: result.truncated,
-    next: result.truncated
+    truncated: result.next !== null,
+    searchedSince: result.searchedSince,
+    next: result.next
       ? {
           tool: "search_logs",
-          arguments: {
-            ...args,
-            since: window.since,
-            until: window.until,
-            skip: skip + result.rows.length,
-          },
+          arguments: { ...args, since: window.since, ...result.next },
         }
       : null,
     data: result.rows.map((row: Row) => {
@@ -391,7 +506,7 @@ export async function searchLogs(args: Args, credential: McpCredentialInput): Pr
         pod: attrs["resource.k8s.pod.name"],
       };
     }),
-    note: "Stored severity may reflect stderr fallback. Organization filters require structured organization.id; text-only log context may not be indexed. Use get_trace from request search for correlation.",
+    note: "The window is read completely from searchedSince on; follow next to go further back, also when data is empty. Stored severity may reflect stderr fallback. Organization filters require structured organization.id; text-only log context may not be indexed. Use get_trace from request search for correlation.",
   };
 }
 
