@@ -88,7 +88,11 @@ const definitions: Definition[] = [
         description:
           "Use next.arguments from the previous response to keep the same time window.",
       },
-      text: { type: "string", description: "Case-insensitive body substring." },
+      text: {
+        type: "string",
+        description:
+          "Case-insensitive body substring. Long windows are read newest first, a day at a time; follow next to go further back.",
+      },
       severity: {
         type: "string",
         enum: ["info", "warning", "error", "fatal", "debug", "trace"],

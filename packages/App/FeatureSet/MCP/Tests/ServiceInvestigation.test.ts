@@ -249,6 +249,133 @@ it("continues log searches with a fixed time window and the returned offset", as
   expect(second["next"]).toBeNull();
 });
 
+describe("text searches over a long window", () => {
+  const until: string = "2026-09-08T12:00:00.000Z";
+  const search: Record<string, unknown> = {
+    cluster: "eu",
+    text: "FailedAttachVolume",
+    since: "3d",
+    until,
+  };
+  type Next = { arguments: Record<string, unknown> } | null;
+  const timedOut: Error = new Error(
+    "Request failed to https://x/api/logs/get-list. timeout of 30000ms exceeded",
+  );
+  const slices: () => unknown[] = () => {
+    return read.mock.calls.map((request: unknown[]) => {
+      const query: Record<string, unknown> = request[2] as Record<
+        string,
+        unknown
+      >;
+      const time: Record<string, string> = query["time"] as Record<
+        string,
+        string
+      >;
+      return [time["startValue"], time["endValue"]];
+    });
+  };
+  beforeEach(() => {
+    read.mockReset();
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("reads a day at a time, newest first, and counts an edge row once", async () => {
+    read
+      .mockResolvedValueOnce({ rows: [{ _id: "a" }], truncated: false })
+      .mockResolvedValueOnce({
+        rows: [{ _id: "a" }, { _id: "b" }],
+        truncated: false,
+      })
+      .mockResolvedValueOnce({ rows: [], truncated: false });
+    const result: Record<string, unknown> = await searchLogs(search, "key");
+    expect(slices()).toEqual([
+      ["2026-09-07T12:00:00.000Z", until],
+      ["2026-09-06T12:00:00.000Z", "2026-09-07T12:00:00.000Z"],
+      ["2026-09-05T12:00:00.000Z", "2026-09-06T12:00:00.000Z"],
+    ]);
+    expect(result["data"]).toMatchObject([{ id: "a" }, { id: "b" }]);
+    expect(result).toMatchObject({
+      truncated: false,
+      next: null,
+      searchedSince: "2026-09-05T12:00:00.000Z",
+    });
+  });
+
+  it("stops at the limit and continues inside the same slice", async () => {
+    read
+      .mockResolvedValueOnce({ rows: [{ _id: "a" }], truncated: false })
+      .mockResolvedValueOnce({ rows: [{ _id: "b" }], truncated: true });
+    const result: Record<string, unknown> = await searchLogs(
+      { ...search, limit: 2 },
+      "key",
+    );
+    expect(read.mock.calls[1]?.[4]).toMatchObject({ maxRows: 1, skip: 0 });
+    expect((result["next"] as Next)?.arguments).toMatchObject({
+      since: "2026-09-05T12:00:00.000Z",
+      until: "2026-09-07T12:00:00.000Z",
+      skip: 1,
+    });
+    expect(result["searchedSince"]).toBe("2026-09-07T12:00:00.000Z");
+  });
+
+  it("returns what it has when a later slice times out", async () => {
+    read
+      .mockResolvedValueOnce({ rows: [{ _id: "a" }], truncated: false })
+      .mockRejectedValueOnce(timedOut);
+    const result: Record<string, unknown> = await searchLogs(search, "key");
+    expect(result["data"]).toMatchObject([{ id: "a" }]);
+    expect(result).toMatchObject({
+      truncated: true,
+      searchedSince: "2026-09-07T12:00:00.000Z",
+    });
+    expect((result["next"] as Next)?.arguments["until"]).toBe(
+      "2026-09-07T12:00:00.000Z",
+    );
+  });
+
+  it("starts no slice after its time budget, even with nothing found", async () => {
+    let now: number = Date.parse(until);
+    jest.spyOn(Date, "now").mockImplementation(() => {
+      return now;
+    });
+    read.mockImplementation(async () => {
+      now += 16000;
+      return { rows: [], truncated: false };
+    });
+    const result: Record<string, unknown> = await searchLogs(search, "key");
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({
+      truncated: true,
+      data: [],
+      searchedSince: "2026-09-06T12:00:00.000Z",
+    });
+  });
+
+  it("names a remedy when the newest slice times out and passes other errors on", async () => {
+    read.mockRejectedValueOnce(timedOut);
+    await expect(searchLogs(search, "key")).rejects.toThrow("shorter window");
+    read
+      .mockResolvedValueOnce({ rows: [{ _id: "a" }], truncated: false })
+      .mockRejectedValueOnce(new Error("API request failed: 403"));
+    await expect(searchLogs(search, "key")).rejects.toThrow("403");
+  });
+
+  it("reads the whole window for an offset past the first slice", async () => {
+    read
+      .mockResolvedValueOnce({ rows: [], truncated: false })
+      .mockResolvedValueOnce({ rows: [{ _id: "z" }], truncated: false });
+    const result: Record<string, unknown> = await searchLogs(
+      { ...search, skip: 50 },
+      "key",
+    );
+    expect(slices()[1]).toEqual(["2026-09-05T12:00:00.000Z", until]);
+    expect(read.mock.calls[1]?.[4]).toMatchObject({ skip: 50 });
+    expect(result["data"]).toMatchObject([{ id: "z" }]);
+  });
+});
+
 it("filters numeric organization IDs directly in the telemetry query", async () => {
   await investigateService({ ...args, organization: "13" }, "key");
   for (const [request] of call.mock.calls) {
