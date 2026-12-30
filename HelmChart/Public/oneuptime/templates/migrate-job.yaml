@@ -143,7 +143,11 @@ spec:
           image: {{ include "oneuptime.image" (dict "Values" $.Values "ServiceName" "app") }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           workingDir: /usr/src/app
-          command: ["npm", "run", "migrate"]
+          {{- /* The `migrate` script of packages/App/package.json, without npm: the app image ships none. */}}
+          command:
+            - sh
+            - -c
+            - export NODE_OPTIONS="--max-old-space-size=8096 --max-http-header-size=8388608${NODE_OPTIONS:+ $NODE_OPTIONS}" && exec node --no-node-snapshot --require ts-node/register Migrate.ts
           {{- if .Values.containerSecurityContext }}
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}

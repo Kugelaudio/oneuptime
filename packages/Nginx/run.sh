@@ -48,7 +48,8 @@ nginx -c /etc/nginx/nginx.conf -g "daemon off;" &
 NGINX_PID=$!
 
 # Start the second process
-npm start &
+# package.json's start script, word for word: the image ships no npm to run it.
+NODE_OPTIONS="--max-old-space-size=8096${NODE_OPTIONS:+ $NODE_OPTIONS}" node --require ts-node/register Index.ts &
 NODE_PID=$!
 
 # Forward container termination to both children. Without this trap, SIGTERM
