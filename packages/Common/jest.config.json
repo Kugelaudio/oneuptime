@@ -50,7 +50,7 @@
   "transform": {
     ".(ts|tsx)": "ts-jest"
   },
-  "transformIgnorePatterns": ["/node_modules/(?!(uuid|locter|yaml|@azure)/)"],
+  "transformIgnorePatterns": ["/node_modules/(?!(uuid|locter|yaml|@azure|htmlparser2|domutils|domhandler|dom-serializer|domelementtype|entities)/)"],
   "testEnvironment": "<rootDir>/Tests/Utils/TimezoneEnvironment.js",
   "setupFilesAfterEnv": ["<rootDir>/Tests/jest.setup.ts"],
   "collectCoverage": false,
